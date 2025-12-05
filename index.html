@@ -4,6 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Шкільний портал</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.15.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.15.0/firebase-database-compat.js"></script>
+
 <style>
 body { margin: 0; font-family: Arial, sans-serif; background: #f2f2f2; position: relative; overflow-x: hidden; }
 header { background: #4a6cf7; padding: 15px; color: white; text-align: center; font-size: 22px; position: relative; }
@@ -70,6 +75,7 @@ button:hover { background: #3b55c9; }
 <input id="regPass" class="input" placeholder="Новий пароль" type="password" />
 <button onclick="register()">Створити акаунт</button>
 </div>
+
 <div class="card" id="dashboard">
 <h2>Головна</h2>
 <button id="logoutBtn" onclick="logout()" style="background:#d9534f;">Вийти</button>
@@ -82,6 +88,7 @@ button:hover { background: #3b55c9; }
 <input id="chatInput" class="input" placeholder="Ваше повідомлення..." />
 <button onclick="sendMsg()">Надіслати</button>
 </div>
+
 <div class="card" id="adminPanel">
 <h2>Адмін панель</h2>
 <p>Тільки довірені особи можуть додавати ДЗ та новини.</p>
@@ -103,9 +110,8 @@ button:hover { background: #3b55c9; }
 <div id="toast" class="toast"></div>
 
 <script>
-// ==== Дані ====
+// ==== Дані локально ====
 let users = JSON.parse(localStorage.getItem('users')) || [];
-let messages = JSON.parse(localStorage.getItem('messages')) || [];
 let homework = JSON.parse(localStorage.getItem('homework')) || [];
 let news = JSON.parse(localStorage.getItem('news')) || [];
 let currentUser = null;
@@ -117,9 +123,22 @@ if(!testUser) {
     localStorage.setItem('users', JSON.stringify(users));
 }
 
-// ==== Функції ====
+// ==== Firebase Config ====
+const firebaseConfig = {
+  apiKey: "AIzaSyCxvw_jieZlkZn_rq6nul_lG8I81QfI78M",
+  authDomain: "schoolchat-293b5.firebaseapp.com",
+  databaseURL: "https://schoolchat-293b5-default-rtdb.firebaseio.com",
+  projectId: "schoolchat-293b5",
+  storageBucket: "schoolchat-293b5.firebasestorage.app",
+  messagingSenderId: "502214617608",
+  appId: "1:502214617608:web:9d8d5626b23de411ed3fbd",
+  measurementId: "G-BL40W7XMHC"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ==== Функції користувача ====
 function saveUsers() { localStorage.setItem('users', JSON.stringify(users)); }
-function saveMessages() { localStorage.setItem('messages', JSON.stringify(messages)); }
 function saveHomework() { localStorage.setItem('homework', JSON.stringify(homework)); }
 function saveNews() { localStorage.setItem('news', JSON.stringify(news)); }
 
@@ -195,26 +214,31 @@ function renderNews() {
     }); 
 }
 
+// ==== Серверний чат Firebase ====
 function sendMsg() {
     if(!currentUser || currentUser.banned) return alert("Ви заблоковані!");
-    let text = document.getElementById('chatInput').value.trim(); if(!text) return;
-    messages.push({user: currentUser.name, text}); 
-    saveMessages(); 
-    document.getElementById('chatInput').value=''; 
-    renderChat(); 
-    showToast(`${currentUser.name}: ${text}`);
+    let text = document.getElementById('chatInput').value.trim();
+    if(!text) return;
+
+    const msg = { user: currentUser.name, text, time: Date.now() };
+    db.ref('messages').push(msg);
+    document.getElementById('chatInput').value = '';
 }
 
-function renderChat() { 
-    let box = document.getElementById('chatBox'); 
-    box.innerHTML=''; 
-    messages.forEach(m => { 
-        let p = document.createElement('div'); 
-        p.className='userMsg ' + (m.user===currentUser.name?'self':'other'); 
-        p.innerHTML = `<strong>${m.user}</strong>${m.text}`;
-        box.appendChild(p); 
-    }); 
-    box.scrollTop = box.scrollHeight; 
+function renderChat() {
+    const box = document.getElementById('chatBox');
+    box.innerHTML = '';
+    db.ref('messages').orderByChild('time').on('value', snapshot => {
+        box.innerHTML = '';
+        snapshot.forEach(child => {
+            const m = child.val();
+            let p = document.createElement('div');
+            p.className='userMsg ' + (m.user===currentUser.name?'self':'other');
+            p.innerHTML = `<strong>${m.user}</strong>${m.text}`;
+            box.appendChild(p);
+        });
+        box.scrollTop = box.scrollHeight;
+    });
 }
 
 // ==== Верхнє повідомлення для дій адміна ====
