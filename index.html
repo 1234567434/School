@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Шкільний портал</title>
+<style>
+body { margin: 0; font-family: Arial, sans-serif; background: #f2f2f2; position: relative; overflow-x: hidden; }
+header { background: #4a6cf7; padding: 15px; color: white; text-align: center; font-size: 22px; position: relative; }
+.container { max-width: 900px; margin: auto; padding: 20px; }
+.card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 3px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+.input { width: 100%; padding: 10px; margin-top: 10px; border-radius: 8px; border: 1px solid #ccc; }
+button { margin-top: 15px; padding: 10px 20px; background: #4a6cf7; color: white; border: none; border-radius: 8px; cursor: pointer; }
+button:hover { background: #3b55c9; }
+#adminPanel, #chatBox, #logoutBtn { display: none; }
+#chatBox { background:#f1f1f1; padding:10px; height:300px; overflow-y:auto; border-radius:8px; margin-top:10px; display:flex; flex-direction:column; }
+.userMsg { margin: 5px 0; padding: 8px 12px; border-radius:15px; max-width:70%; display:inline-block; word-wrap:break-word; }
+.userMsg.self { background:#4a6cf7; color:white; align-self:flex-end; }
+.userMsg.other { background:#e0e0e0; color:black; align-self:flex-start; }
+.userMsg strong { display:block; margin-bottom:4px; }
+
+#topActionMsg {
+    position: fixed;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: green;
+    color: red;
+    font-weight: bold;
+    padding: 15px 30px;
+    border-radius: 20px;
+    font-size: 18px;
+    z-index: 9999;
+    display: none;
+}
+
+/* Новорічні прикраси */
+.snowflake {
+    position: fixed;
+    top: -50px;
+    color: white;
+    font-size: 18px;
+    z-index: 999;
+    user-select: none;
+    pointer-events: none;
+    animation-name: fall;
+    animation-duration: 10s;
+    animation-iteration-count: infinite;
+}
+@keyframes fall {
+    0% { transform: translateY(0) rotate(0deg); opacity:1; }
+    100% { transform: translateY(100vh) rotate(360deg); opacity:0; }
+}
+</style>
+</head>
+<body>
+<header>🎄 Шкільний портал 🎅</header>
+
+<div id="topActionMsg"></div>
+
+<div class="container">
+<div class="card" id="authBox">
+<h2>Вхід</h2>
+<input id="loginName" class="input" placeholder="Ім'я користувача" />
+<input id="loginPassword" class="input" placeholder="Пароль" type="password" />
+<button onclick="login()">Увійти</button>
+<hr style="margin:20px 0;">
+<h2>Створити акаунт</h2>
+<input id="regName" class="input" placeholder="Нове ім'я користувача" />
+<input id="regPass" class="input" placeholder="Новий пароль" type="password" />
+<button onclick="register()">Створити акаунт</button>
+</div>
+<div class="card" id="dashboard">
+<h2>Головна</h2>
+<button id="logoutBtn" onclick="logout()" style="background:#d9534f;">Вийти</button>
+<p><b>Домашнє завдання на сьогодні:</b></p>
+<ul id="homeworkText"></ul>
+<p><b>Новини:</b></p>
+<ul id="newsText"></ul>
+<h3>Груповий чат</h3>
+<div id="chatBox"></div>
+<input id="chatInput" class="input" placeholder="Ваше повідомлення..." />
+<button onclick="sendMsg()">Надіслати</button>
+</div>
+<div class="card" id="adminPanel">
+<h2>Адмін панель</h2>
+<p>Тільки довірені особи можуть додавати ДЗ та новини.</p>
+<h3>Створити довіреного користувача</h3>
+<input id="trustUser" class="input" placeholder="Ім'я" />
+<button onclick="makeTrusted()">Зробити довіреним</button>
+<h3>Бан/Розбан користувача</h3>
+<input id="banUser" class="input" placeholder="Ім'я" />
+<button onclick="banAccount()" style="background:#c9302c;">Забанити/Розбанити</button>
+<h3>Оновити ДЗ</h3>
+<input id="hwInput" class="input" placeholder="Нове ДЗ" />
+<button onclick="updateHW()">Додати ДЗ</button>
+<h3>Оновити новини</h3>
+<input id="newsInput" class="input" placeholder="Новина" />
+<button onclick="updateNews()">Додати новину</button>
+</div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ==== Дані ====
+let users = JSON.parse(localStorage.getItem('users')) || [];
+let messages = JSON.parse(localStorage.getItem('messages')) || [];
+let homework = JSON.parse(localStorage.getItem('homework')) || [];
+let news = JSON.parse(localStorage.getItem('news')) || [];
+let currentUser = null;
+
+// TEST акаунт
+let testUser = users.find(u => u.name === 'TEST');
+if(!testUser) {
+    users.push({name:'TEST', pass:'777', admin:true, trusted:true, teacher:true, banned:false});
+    localStorage.setItem('users', JSON.stringify(users));
+}
+
+// ==== Функції ====
+function saveUsers() { localStorage.setItem('users', JSON.stringify(users)); }
+function saveMessages() { localStorage.setItem('messages', JSON.stringify(messages)); }
+function saveHomework() { localStorage.setItem('homework', JSON.stringify(homework)); }
+function saveNews() { localStorage.setItem('news', JSON.stringify(news)); }
+
+function login() {
+    let name = document.getElementById('loginName').value.trim();
+    let pass = document.getElementById('loginPassword').value.trim();
+    let user = users.find(u => u.name === name && u.pass === pass);
+    if(!user) return alert("Невірні дані!");
+    if(user.banned) return alert("Вас заблоковано адміністратором");
+    currentUser = user;
+    document.getElementById('authBox').style.display = "none";
+    document.getElementById('dashboard').style.display = "block";
+    document.getElementById('logoutBtn').style.display = "inline-block";
+    if(user.admin) document.getElementById('adminPanel').style.display = "block";
+    renderHW(); renderNews(); renderChat();
+}
+
+function register() {
+    let name = document.getElementById('regName').value.trim();
+    let pass = document.getElementById('regPass').value.trim();
+    if(name.length < 3 || pass.length < 3) return alert("Ім'я та пароль повинні містити мінімум 3 символи!");
+    if(users.find(u => u.name === name)) return alert("Таке ім'я вже існує!");
+    users.push({name, pass, admin:false, trusted:false, teacher:false, banned:false});
+    saveUsers();
+    alert("Акаунт створено! Тепер увійдіть.");
+}
+
+function logout() { location.reload(); }
+
+function makeTrusted() {
+    if(!currentUser || !currentUser.admin) return alert("Тільки адмін може робити довіреним!");
+    let u = users.find(x => x.name === document.getElementById('trustUser').value.trim());
+    if(!u) return alert("Користувача не знайдено!");
+    u.trusted = true; saveUsers(); showTopActionMsg(`Користувач ${u.name} став довіреним!`);
+}
+
+function banAccount() {
+    if(!currentUser || !currentUser.admin) return alert("Тільки адмін може банити!");
+    let u = users.find(x => x.name === document.getElementById('banUser').value.trim());
+    if(!u) return alert("Користувача не знайдено!");
+    u.banned = !u.banned; 
+    saveUsers(); 
+    showTopActionMsg(`Користувач ${u.name} ${u.banned ? 'забанений' : 'розбанений'}!`);
+}
+
+function updateHW() {
+    if(!currentUser.trusted) return alert("Тільки довірені користувачі можуть додавати ДЗ!");
+    let val = document.getElementById('hwInput').value.trim(); if(!val) return;
+    homework.push(val); saveHomework(); document.getElementById('hwInput').value=''; renderHW();
+}
+function renderHW() { 
+    let hwEl = document.getElementById('homeworkText'); 
+    hwEl.innerHTML=''; 
+    homework.forEach(h => { 
+        let li = document.createElement('li'); 
+        li.textContent=h; 
+        hwEl.appendChild(li); 
+    }); 
+}
+
+function updateNews() {
+    if(!currentUser.trusted) return alert("Тільки довірені користувачі можуть додавати новини!");
+    let val = document.getElementById('newsInput').value.trim(); if(!val) return;
+    news.push(val); saveNews(); document.getElementById('newsInput').value=''; renderNews();
+}
+function renderNews() { 
+    let newsEl = document.getElementById('newsText'); 
+    newsEl.innerHTML=''; 
+    news.forEach(n => { 
+        let li = document.createElement('li'); 
+        li.textContent=n; 
+        newsEl.appendChild(li); 
+    }); 
+}
+
+function sendMsg() {
+    if(!currentUser || currentUser.banned) return alert("Ви заблоковані!");
+    let text = document.getElementById('chatInput').value.trim(); if(!text) return;
+    messages.push({user: currentUser.name, text}); 
+    saveMessages(); 
+    document.getElementById('chatInput').value=''; 
+    renderChat(); 
+    showToast(`${currentUser.name}: ${text}`);
+}
+
+function renderChat() { 
+    let box = document.getElementById('chatBox'); 
+    box.innerHTML=''; 
+    messages.forEach(m => { 
+        let p = document.createElement('div'); 
+        p.className='userMsg ' + (m.user===currentUser.name?'self':'other'); 
+        p.innerHTML = `<strong>${m.user}</strong>${m.text}`;
+        box.appendChild(p); 
+    }); 
+    box.scrollTop = box.scrollHeight; 
+}
+
+// ==== Верхнє повідомлення для дій адміна ====
+function showTopActionMsg(msg) {
+    const el = document.getElementById('topActionMsg');
+    el.textContent = msg;
+    el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+// ==== Toast повідомлення ====
+function showToast(msg) {
+    let toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(()=>{ toast.classList.remove('show'); }, 2000);
+}
+
+// ==== Сніжинки ====
+function createSnowflake() {
+    const snowflake = document.createElement('div');
+    snowflake.classList.add('snowflake');
+    snowflake.style.left = Math.random() * window.innerWidth + 'px';
+    snowflake.style.fontSize = (10 + Math.random()*20) + 'px';
+    snowflake.style.animationDuration = (5 + Math.random()*5) + 's';
+    snowflake.textContent = '❄';
+    document.body.appendChild(snowflake);
+    setTimeout(() => { snowflake.remove(); }, 10000);
+}
+setInterval(createSnowflake, 300);
+</script>
+</body>
+</html>
